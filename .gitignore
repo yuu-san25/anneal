@@ -1,0 +1,9 @@
+node_modules/
+.harness/
+*.tsbuildinfo
+app/public/downloads/*.zip
+app/public/downloads/*.tar.gz
+app/public/downloads/*.exe
+app/public/downloads/*.dmg
+app/public/downloads/*.AppImage
+app/public/downloads/*.deb

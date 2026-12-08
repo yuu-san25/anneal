@@ -1,0 +1,17 @@
+{
+  "name": "anneal",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "scripts": {
+    "start": "bun app/server.ts",
+    "dev": "bun app/server.ts",
+    "task": "bun app/cli.ts",
+    "test": "bun test packages/harness-core/src",
+    "check": "bun build app/server.ts app/cli.ts --target=node --outdir /tmp/anneal-build"
+  },
+  "engines": {
+    "bun": ">=1.1"
+  },
+  "description": "Local-first, BYOK multi-agent coding harness. Five model slots, one loop: map, build, audit, verify."
+}

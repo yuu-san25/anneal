@@ -1,0 +1,14 @@
+{
+  "name": "@anneal/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Five-slot progressive BYOK router, payload guard and staged coding loop",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "bun test src"
+  }
+}

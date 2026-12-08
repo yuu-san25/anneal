@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Anneal — multi-agent coding workspace</title>
+<meta name="description" content="A local-first, BYOK coding harness. Five model slots, one deliberate loop: map, build, audit, verify." />
+<meta name="color-scheme" content="light dark" />
+<link rel="stylesheet" href="/fonts/fonts.css" />
+<link rel="stylesheet" href="/styles.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='8' fill='%237fe0a3'/%3E%3Cpath d='M8.4 20.2 14 7.9l5.6 12.3' fill='none' stroke='%230c1a10' stroke-width='2.15' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M10.9 16.4h6.2' stroke='%230c1a10' stroke-width='2.15' stroke-linecap='round'/%3E%3C/svg%3E" />
+<script>
+  (function () {
+    var saved = null;
+    try { saved = localStorage.getItem('anneal-theme') || localStorage.getItem('ch-theme'); } catch (e) {}
+    var theme = saved || (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.dataset.theme = theme;
+  })();
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="mark" viewBox="0 0 28 28">
+      <rect width="28" height="28" rx="8" fill="currentColor"/>
+      <path d="M8.4 20.2 14 7.9l5.6 12.3" fill="none" stroke="var(--mark-ink)" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M10.9 16.4h6.2" stroke="var(--mark-ink)" stroke-width="2.15" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4.2l1.8 2.2H19a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19.2H5A1.5 1.5 0 0 1 3.5 17.7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3.6v2.1M12 18.3v2.1M20.4 12h-2.1M5.7 12H3.6M17.9 6.1l-1.5 1.5M7.6 16.4l-1.5 1.5M17.9 17.9l-1.5-1.5M7.6 7.6 6.1 6.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.6l1.8 4.9 4.9 1.8-4.9 1.8L12 17l-1.8-4.9L5.3 10.3l4.9-1.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M18.4 15.6l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" fill="currentColor" opacity=".55"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.1" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.8v2.2M12 19v2.2M4.5 12H2.3M21.7 12h-2.2M6.7 6.7 5.1 5.1M18.9 18.9l-1.6-1.6M17.3 6.7l1.6-1.6M5.1 18.9l1.6-1.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.3A8.2 8.2 0 1 1 9.7 4a6.6 6.6 0 0 0 10.3 10.3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10m0 0 4-4m-4 4-4-4M4.8 18.5h14.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5m0 0-5.5 5.5M12 5l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.6v12.8L18.5 12z" fill="currentColor"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.6V12l3.1 1.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3.4" y="5" width="17.2" height="14" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m7.4 10 2.3 2.3-2.3 2.3M12.6 15h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.8h7.5L19 9.3v10.9H6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M13.2 4v5.6h5.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8.4" cy="15.6" r="3.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m11 13 8-8M15.6 4.8l3.2 3.2M13.6 10.4l2 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3.6 8 4.2-8 4.2-8-4.2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m4 12.2 8 4.2 8-4.2M4 16.6l8 4.2 8-4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <aside class="side" id="side">
+    <div class="side-top">
+      <a class="brand" href="/" aria-label="Anneal home">
+        <svg class="brand-mark" viewBox="0 0 28 28" aria-hidden="true"><use href="#mark"/></svg>
+        <span class="brand-word">anneal</span>
+      </a>
+      <button class="icon-btn side-close" id="sideClose" aria-label="Close menu"><svg><use href="#i-x"/></svg></button>
+    </div>
+
+    <div class="side-cta">
+      <button class="new-task" id="newChat">
+        <svg><use href="#i-plus"/></svg>
+        <span>New task</span>
+      </button>
+    </div>
+
+    <nav class="side-nav">
+      <button class="nav-item" id="openSettings">
+        <svg><use href="#i-layers"/></svg>
+        <span>Providers</span>
+        <span class="nav-badge" id="slotBadge">1/5</span>
+      </button>
+      <button class="nav-item" id="themeBtn" title="Toggle light and dark">
+        <svg id="themeIcon"><use href="#i-sun"/></svg>
+        <span id="themeLabel">Appearance · Light</span>
+        <span class="switch" aria-hidden="true"><i></i></span>
+      </button>
+      <a class="nav-item" href="/downloads" id="downloadLink">
+        <svg><use href="#i-download"/></svg>
+        <span>Desktop app</span>
+      </a>
+    </nav>
+
+    <div class="side-label">
+      <span>Sessions</span>
+      <span class="side-label-line"></span>
+    </div>
+    <div class="projects" id="projects"></div>
+
+    <div class="side-foot">
+      <div class="meter-row">
+        <span class="meter-label">Slots</span>
+        <div class="slot-dots" id="slotDots" title="Slot 1 · architect-builder, then file-picker, parallel-builder, gap-hunter, fast-fixer"></div>
+        <b id="slotMeter">1 / 5</b>
+      </div>
+      <div class="bar"><i id="slotBar" style="width:20%"></i></div>
+      <div class="side-meta">
+        <span class="side-version">v0.3 · local</span>
+        <button class="icon-btn" id="sideTheme" title="Toggle theme" aria-label="Toggle theme"><svg><use href="#i-moon"/></svg></button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn mobile-only" id="menuBtn" aria-label="Open menu"><svg><use href="#i-menu"/></svg></button>
+      <div class="crumb">
+        <span class="here" id="crumbProject">No project</span>
+        <span class="sep">/</span>
+        <span class="path" id="crumbPath">pick a folder in the composer</span>
+      </div>
+      <div class="grow"></div>
+      <span class="chip" id="runChip"><span class="dot"></span> Idle</span>
+      <div class="dl">
+        <button class="btn" id="dlBtn" aria-label="Download the desktop app">
+          <svg><use href="#i-download"/></svg> <span class="dl-label">Download</span>
+        </button>
+        <div class="menu" id="dlMenu"></div>
+      </div>
+    </header>
+
+    <div class="scroll" id="scroll">
+      <div class="thread" id="thread"></div>
+    </div>
+
+    <div class="composer-wrap">
+      <form class="composer" id="composer" autocomplete="off">
+        <div class="field">
+          <div class="field-inner">
+            <textarea id="prompt" rows="1" placeholder="Describe what to build, fix, or change…" aria-label="Task"></textarea>
+          </div>
+          <div class="toolbar">
+            <button type="button" class="pill" id="projectPill" title="Choose the project folder">
+              <svg><use href="#i-folder"/></svg> <span id="projectPillLabel">Choose project</span>
+            </button>
+            <button type="button" class="pill mono" id="modelPill" title="Active slots">
+              <svg><use href="#i-spark"/></svg> <span id="modelPillLabel">No provider</span>
+            </button>
+            <button type="button" class="pill" id="modePill" title="Toggle command execution">
+              <svg><use href="#i-terminal"/></svg> <span id="modePillLabel">Commands on</span>
+            </button>
+            <div class="grow"></div>
+            <button type="button" class="btn ghost sm" id="stopBtn" hidden><svg><use href="#i-stop"/></svg> Stop</button>
+            <button type="submit" class="send" id="sendBtn" aria-label="Start run" disabled><svg><use href="#i-send"/></svg></button>
+          </div>
+          <div class="dirlist" id="dirList"></div>
+        </div>
+        <div class="foot-note">
+          <span class="brand-foot">
+            <svg viewBox="0 0 28 28" aria-hidden="true"><use href="#mark"/></svg>
+            <span id="footHint">Runs map → build → audit → verify.</span>
+          </span>
+          <span class="grow"></span>
+          <span class="keys"><kbd>↵</kbd> send</span>
+          <span class="keys"><kbd>⇧↵</kbd> newline</span>
+        </div>
+      </form>
+    </div>
+  </main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Providers and settings">
+  <div class="drawer-head">
+    <div class="drawer-title">
+      <span class="eyebrow">Configuration</span>
+      <h2>Providers</h2>
+      <p>One key is enough. Slots 2–5 are progressive upgrades; each falls back to slot 1.</p>
+    </div>
+    <button class="icon-btn" id="closeDrawer" aria-label="Close"><svg><use href="#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+  <div class="drawer-foot">
+    <span class="status" id="saveStatus"></span>
+    <button class="btn" id="testAllBtn">Test slot 1</button>
+    <button class="btn primary" id="saveBtn">Save changes</button>
+  </div>
+</aside>
+
+<div class="toast" id="toast"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
