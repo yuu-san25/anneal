@@ -94,6 +94,44 @@ export function renderDrawer(meta, config) {
   $('#drawerBody').innerHTML = `
     <div id="slotList">${slots}</div>
 
+    <div class="settings-group">GitHub</div>
+    <div class="panel-card ${config.github?.connected ? 'connected' : ''}" style="padding:13px 14px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:9px">
+        <span class="slot-state ${config.github?.connected ? 'on' : ''}">${config.github?.connected ? `Connected ${esc(config.github.tokenHint)}` : 'Not connected'}</span>
+        <span class="grow" style="flex:1"></span>
+        <button class="btn sm" type="button" data-act="verify-github">Verify</button>
+      </div>
+      <label class="lbl">Personal access token <span class="opt">· repo scope, stored server-side</span>
+        <input data-secret="githubToken" type="password" autocomplete="off" spellcheck="false"
+          placeholder="${config.github?.connected ? 'saved · blank keeps it' : 'ghp_…'}" />
+      </label>
+      <p class="hint" style="margin:9px 0 0">Used to list and create repositories, clone cloud projects, and push a finished run. The token is never returned to this page.</p>
+      <div class="result" data-result="github"></div>
+    </div>
+
+    <div class="settings-group">Web access</div>
+    <div class="panel-card ${config.web?.enabled ? 'connected' : ''}" style="padding:13px 14px">
+      <label class="check" style="margin:0 0 10px">
+        <input type="checkbox" data-web="enabled" ${config.web?.enabled ? 'checked' : ''} />
+        Let the agent read and search the public web
+      </label>
+      <div class="grid2">
+        <label class="lbl">Base URL
+          <input data-web="baseUrl" spellcheck="false" placeholder="${esc(meta.webDefault ?? '')}" value="${esc(config.web?.baseUrl ?? '')}" />
+        </label>
+        <label class="lbl">API key
+          <input data-web="apiKey" type="password" autocomplete="off" spellcheck="false"
+            placeholder="${config.web?.hasApiKey ? `saved ${esc(config.web.apiKeyHint)} · blank keeps it` : 'optional'}" />
+        </label>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:9px">
+        <button class="btn sm" type="button" data-act="test-web">Test web access</button>
+        <span class="slot-state">Adds web_fetch and web_search tools</span>
+      </div>
+      <p class="hint" style="margin:9px 0 0">Compatible with the Obscura worker (/fetch, /search, /detail). The agent uses it for docs and API shapes instead of guessing.</p>
+      <div class="result" data-result="web"></div>
+    </div>
+
     <div class="settings-group">Run behaviour</div>
     <div class="grid2">
       <label class="lbl">Repair attempts per check
@@ -139,7 +177,7 @@ export function renderDrawer(meta, config) {
 
 export function collectDrawer(meta, config) {
   const slots = {};
-  for (const card of $$('.slot-card')) {
+  for (const card of $$('.slot-card[data-slot]')) {
     const id = card.dataset.slot;
     const field = (name) => card.querySelector(`[data-field="${name}"]`);
     const baseUrl = field('baseUrl').value.trim();
@@ -178,7 +216,13 @@ export function collectDrawer(meta, config) {
     allowCommands: $('#drawerBody [data-setting="allowCommands"]').checked,
     freshContextAuditWithoutSlot4: $('#drawerBody [data-setting="freshContextAuditWithoutSlot4"]').checked,
   };
-  return { version: 1, slots, settings };
+  const web = {
+    enabled: $('#drawerBody [data-web="enabled"]').checked,
+    baseUrl: $('#drawerBody [data-web="baseUrl"]').value.trim(),
+    apiKey: $('#drawerBody [data-web="apiKey"]').value,
+  };
+  const github = { token: $('#drawerBody [data-secret="githubToken"]').value.trim() };
+  return { version: 1, slots, settings, web, github };
 }
 
 export function wireDrawer({ getMeta, getConfig, onSaved }) {
@@ -191,6 +235,45 @@ export function wireDrawer({ getMeta, getConfig, onSaved }) {
   });
 
   body.addEventListener('click', async (event) => {
+    const verify = event.target.closest('[data-act="verify-github"]');
+    if (verify) {
+      const out = body.querySelector('[data-result="github"]');
+      out.className = 'result show';
+      out.textContent = 'Checking the token…';
+      try {
+        await save({ quiet: true });
+        const data = await api('/api/github/user');
+        out.classList.add(data.connected ? 'ok' : 'bad');
+        out.textContent = data.connected
+          ? `Connected as ${data.login}${data.name ? ` (${data.name})` : ''}.`
+          : `Not connected: ${data.error ?? 'no token saved'}`;
+      } catch (error) {
+        out.classList.add('bad');
+        out.textContent = error.message;
+      }
+      return;
+    }
+    const testWeb = event.target.closest('[data-act="test-web"]');
+    if (testWeb) {
+      const out = body.querySelector('[data-result="web"]');
+      out.className = 'result show';
+      out.textContent = 'Calling /me…';
+      testWeb.disabled = true;
+      try {
+        await save({ quiet: true });
+        const data = await api('/api/web/test', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}',
+        });
+        out.classList.add(data.ok ? 'ok' : 'bad');
+        out.textContent = `${data.ok ? 'Web access works' : 'Failed'} · HTTP ${data.status} · ${data.ms} ms\n${String(data.sample ?? '').slice(0, 240)}`;
+      } catch (error) {
+        out.classList.add('bad');
+        out.textContent = error.message;
+      } finally {
+        testWeb.disabled = false;
+      }
+      return;
+    }
     const button = event.target.closest('[data-act="test"]');
     if (!button) return;
     const card = button.closest('.slot-card');
@@ -219,7 +302,8 @@ export function wireDrawer({ getMeta, getConfig, onSaved }) {
   async function save({ quiet = false } = {}) {
     const meta = getMeta();
     const payload = collectDrawer(meta, getConfig());
-    if (!payload.slots['architect-builder']) {
+    const hasOther = payload.github.token || payload.web.enabled || payload.web.apiKey;
+    if (!payload.slots['architect-builder'] && !hasOther) {
       if (!quiet) toast('Slot 1 needs a base URL and a model.');
       throw new Error('Slot 1 needs a base URL and a model.');
     }

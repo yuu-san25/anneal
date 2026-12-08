@@ -32,7 +32,8 @@ const TOOL_RULES = `## Tools
 - Paths are relative to the project root. Never leave the project directory.
 - read_files and code_search return truncated output; read a line range when a file is large.
 - Use str_replace for surgical edits and write_file for new files or full rewrites.
-- run_terminal_command runs exactly one shell command; combine checks with \`&&\` and echo each exit status.`
+- run_terminal_command runs exactly one shell command; combine checks with \`&&\` and echo each exit status.
+- web_search finds the page; web_fetch reads it. Use them for library docs and API shapes instead of guessing.`
 
 export function mapSystemPrompt(): string {
   return `You are the repository mapper for a coding harness.

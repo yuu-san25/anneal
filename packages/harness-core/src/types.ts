@@ -53,10 +53,24 @@ export type HarnessSettings = {
   autoDetectChecks: boolean
 }
 
+/** Optional outbound web access, e.g. the Obscura worker (fetch/search/detail). */
+export type WebConfig = {
+  enabled: boolean
+  baseUrl: string
+  apiKey: string
+}
+
+/** A GitHub personal access token, used only server-side for repos and pushes. */
+export type GitHubConfig = {
+  token: string
+}
+
 export type HarnessConfig = {
   version: 1
   slots: Partial<Record<SlotId, SlotConfig>>
   settings: HarnessSettings
+  web?: WebConfig
+  github?: GitHubConfig
 }
 
 /** What the UI receives: keys are never echoed back. */
@@ -70,10 +84,19 @@ export type PublicSlotConfig = {
   backup?: PublicEndpoint | null
 }
 
+export type PublicWebConfig = {
+  enabled: boolean
+  baseUrl: string
+  hasApiKey: boolean
+  apiKeyHint: string
+}
+
 export type PublicHarnessConfig = {
   version: 1
   slots: Partial<Record<SlotId, PublicSlotConfig>>
   settings: HarnessSettings
+  web: PublicWebConfig
+  github: { connected: boolean; tokenHint: string }
 }
 
 export type StageId = 'map' | 'build' | 'audit' | 'verify'
@@ -100,6 +123,9 @@ export type RunSummary = {
   changedFiles: string[]
   summary?: string
   error?: string
+  /** Cloud projects live under the projects root and can push after a run. */
+  mode?: 'local' | 'cloud'
+  remote?: string
 }
 
 export type CheckResult = { name: string; command: string; passed: boolean; output: string }
@@ -118,6 +144,8 @@ export type ToolCall = {
   type: 'function'
   function: { name: string; arguments: string }
 }
+
+export type WebAccess = { baseUrl: string; apiKey: string }
 
 export type ToolSpec = {
   name: string

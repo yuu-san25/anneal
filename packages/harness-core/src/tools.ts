@@ -19,6 +19,9 @@ const MAX_TOOL_BYTES = 60_000
 export const READ_ONLY_TOOL_NAMES = ['read_files', 'list_directory', 'code_search'] as const
 export const EDIT_TOOL_NAMES = ['read_files', 'list_directory', 'code_search', 'write_file', 'str_replace'] as const
 
+/** Added only when a web endpoint is configured for the run. */
+export const WEB_TOOL_NAMES = ['web_fetch', 'web_search'] as const
+
 export const TOOL_SPECS: Record<string, ToolSpec> = {
   read_files: {
     name: 'read_files',
@@ -80,6 +83,33 @@ export const TOOL_SPECS: Record<string, ToolSpec> = {
       required: ['path', 'old_string', 'new_string'],
     },
   },
+  web_fetch: {
+    name: 'web_fetch',
+    description:
+      'Read a public web page as clean text, with its links. Use it for docs, APIs and changelogs instead of guessing. Pass a selector to pull only matching elements.',
+    parameters: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', description: 'Page URL, http or https' },
+        selector: { type: 'string', description: 'Optional CSS selector to return only matches' },
+        max_chars: { type: 'number', description: 'Text ceiling, default 20000' },
+      },
+      required: ['url'],
+    },
+  },
+  web_search: {
+    name: 'web_search',
+    description:
+      'Search the public web and get titles, URLs and snippets. Use it to find the right page before fetching it.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string' },
+        n: { type: 'number', description: 'Results, default 8, max 50' },
+      },
+      required: ['query'],
+    },
+  },
   run_terminal_command: {
     name: 'run_terminal_command',
     description:
@@ -104,6 +134,46 @@ export type ToolContext = {
   allowCommands: boolean
   changedFiles: Set<string>
   signal?: AbortSignal
+  /** Present only when the user connected web access; tools are offered then. */
+  web?: { baseUrl: string; apiKey: string }
+}
+
+/** Calls the configured web worker and returns its JSON body as text. */
+async function callWeb(
+  web: { baseUrl: string; apiKey: string },
+  path: string,
+  payload: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<ToolOutcome> {
+  const route = path.replace(/^\/+/, '')
+  const base = web.baseUrl.replace(/\/+$/, '')
+  try {
+    const response = await fetch(`${base}/${route}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(web.apiKey ? { authorization: `Bearer ${web.apiKey}` } : {}),
+      },
+      body: JSON.stringify(payload),
+      signal: signal ?? AbortSignal.timeout(30_000),
+    })
+    const text = await response.text()
+    if (!response.ok) {
+      return { ok: false, output: `Web ${route} failed (${response.status}): ${truncateLog(text).slice(0, 800)}` }
+    }
+    return { ok: true, output: clip(compactJson(text)) }
+  } catch (error) {
+    return { ok: false, output: `Web ${route} failed: ${(error as Error).message}` }
+  }
+}
+
+/** Pretty-print JSON at half the size, and pass anything else through. */
+function compactJson(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 1)
+  } catch {
+    return text
+  }
 }
 
 const clip = (text: string) =>
@@ -243,6 +313,24 @@ export async function executeTool(
         await writeFile(absolute, text.replace(oldString, String(args.new_string ?? '')), 'utf8')
         context.changedFiles.add(path)
         return { ok: true, output: `Patched ${path}.`, changed: path }
+      }
+      case 'web_fetch':
+      case 'web_search': {
+        if (!context.web) {
+          return { ok: false, output: 'Web access is off. Turn it on in Providers → Web access.' }
+        }
+        if (name === 'web_fetch') {
+          const url = String(args.url ?? '').trim()
+          if (!/^https?:\/\//i.test(url)) return { ok: false, output: 'web_fetch needs an http(s) URL.' }
+          const payload: Record<string, unknown> = { url }
+          if (typeof args.selector === 'string' && args.selector.trim()) payload.selector = args.selector.trim()
+          if (Number(args.max_chars) > 0) payload.max_chars = Math.min(200_000, Number(args.max_chars))
+          return await callWeb(context.web, 'fetch', payload, context.signal)
+        }
+        const query = String(args.query ?? '').trim()
+        if (!query) return { ok: false, output: 'web_search needs a query.' }
+        const n = Math.min(50, Math.max(1, Number(args.n ?? 8)))
+        return await callWeb(context.web, 'search', { query, n }, context.signal)
       }
       case 'run_terminal_command': {
         if (!context.allowCommands) {

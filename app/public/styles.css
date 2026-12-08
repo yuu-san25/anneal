@@ -668,3 +668,41 @@ label.lbl input[type="checkbox"] { width: auto; height: auto; margin: 0; accent-
 }
 
 .side-empty { font-size: 11.5px; line-height: 1.6; color: var(--ink-3); padding: 2px 9px 0; margin: 0; }
+
+/* ── Cloud projects in the folder picker ─────────────────────────────────── */
+.dirlist { max-height: 330px; }
+.dir-group {
+  padding: 9px 10px 4px; margin-top: 3px; font: 550 9.5px/1 var(--sans);
+  letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+  border-top: 1px solid var(--line);
+}
+.cloud-row { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.cloud-tag {
+  font: 550 9px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-line);
+  border-radius: 4px; padding: 2px 4px;
+}
+.dir-add { display: flex; gap: 5px; padding: 8px 6px 5px; border-top: 1px solid var(--line); margin-top: 3px; }
+.dir-add input {
+  flex: 1; min-width: 0; height: 28px; padding: 0 8px; border-radius: 6px; font-size: 12px;
+  border: 1px solid var(--line-strong); background: var(--panel-2); outline: none;
+}
+.dir-add input:focus { border-color: var(--accent); background: var(--panel); }
+.dir-add button {
+  height: 28px; padding: 0 9px; border-radius: 6px; font: 540 11.5px/1 var(--sans);
+  border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink-2);
+}
+.dir-add button:hover { color: var(--ink); border-color: var(--ink-3); }
+.dir-add button:disabled { opacity: .5; }
+#crumbProject[data-mode="cloud"]::after {
+  content: "cloud"; margin-left: 7px; font: 550 9px/1 var(--sans); letter-spacing: .06em;
+  text-transform: uppercase; color: var(--accent); vertical-align: 2px;
+}
+
+/* Settings panels that are not model slots (GitHub, web access) */
+.panel-card {
+  border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+  margin-bottom: 9px;
+}
+.panel-card.connected { border-color: var(--accent-line); }
+.panel-card input[type="password"], .panel-card input:not([type]) { }

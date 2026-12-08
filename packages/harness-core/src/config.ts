@@ -1,7 +1,7 @@
 import { SLOT_IDS } from './types'
 import type {
-  EndpointConfig, HarnessConfig, HarnessSettings, PublicHarnessConfig,
-  PublicSlotConfig, ReasoningEffort, SlotConfig, SlotId,
+  EndpointConfig, GitHubConfig, HarnessConfig, HarnessSettings, PublicHarnessConfig,
+  PublicSlotConfig, ReasoningEffort, SlotConfig, SlotId, WebConfig,
 } from './types'
 
 export const DEFAULT_SETTINGS: HarnessSettings = {
@@ -16,6 +16,12 @@ export const DEFAULT_SETTINGS: HarnessSettings = {
 }
 
 const EFFORTS: ReasoningEffort[] = ['none', 'low', 'medium', 'high']
+
+/** Default outbound web worker: fetch / extract / links / detail / crawl / search / images / request. */
+export const DEFAULT_WEB_BASE = 'https://obscura-wasm-worker.syedibraheemshah26.workers.dev'
+
+const DEFAULT_WEB: WebConfig = { enabled: false, baseUrl: DEFAULT_WEB_BASE, apiKey: '' }
+const DEFAULT_GITHUB: GitHubConfig = { token: '' }
 
 function endpoint(raw: unknown): EndpointConfig | null {
   if (!raw || typeof raw !== 'object') return null
@@ -57,9 +63,24 @@ export function normalizeConfig(raw: unknown): HarnessConfig {
     const value = Number(settingsRaw[key])
     return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
   }
+  const webRaw = (source.web ?? {}) as Record<string, unknown>
+  const web: WebConfig = {
+    enabled: webRaw.enabled === true,
+    baseUrl:
+      typeof webRaw.baseUrl === 'string' && webRaw.baseUrl.trim()
+        ? webRaw.baseUrl.trim().replace(/\/+$/, '')
+        : DEFAULT_WEB.baseUrl,
+    apiKey: typeof webRaw.apiKey === 'string' ? webRaw.apiKey : '',
+  }
+  const githubRaw = (source.github ?? {}) as Record<string, unknown>
+  const github: GitHubConfig = {
+    token: typeof githubRaw.token === 'string' ? githubRaw.token : '',
+  }
   return {
     version: 1,
     slots,
+    web,
+    github,
     settings: {
       maxPayloadMb: num('maxPayloadMb', 3.8, 0.5, 100),
       maxRetries: num('maxRetries', 3, 0, 10),
@@ -73,6 +94,13 @@ export function normalizeConfig(raw: unknown): HarnessConfig {
       autoDetectChecks: settingsRaw.autoDetectChecks !== false,
     },
   }
+}
+
+/** Web access is only used when it is switched on and has a base URL. */
+export function webAccess(config: HarnessConfig): { baseUrl: string; apiKey: string } | undefined {
+  return config.web?.enabled && config.web.baseUrl
+    ? { baseUrl: config.web.baseUrl, apiKey: config.web.apiKey }
+    : undefined
 }
 
 export function hasSlot(config: HarnessConfig, id: SlotId): boolean {
@@ -118,7 +146,21 @@ export function toPublic(config: HarnessConfig): PublicHarnessConfig {
     })
     slots[id] = { endpoint: pub(slot.endpoint), backup: slot.backup ? pub(slot.backup) : null }
   }
-  return { version: 1, slots, settings: config.settings }
+  return {
+    version: 1,
+    slots,
+    settings: config.settings,
+    web: {
+      enabled: Boolean(config.web?.enabled),
+      baseUrl: config.web?.baseUrl ?? DEFAULT_WEB.baseUrl,
+      hasApiKey: Boolean(config.web?.apiKey),
+      apiKeyHint: hint(config.web?.apiKey ?? ''),
+    },
+    github: {
+      connected: Boolean(config.github?.token),
+      tokenHint: hint(config.github?.token ?? ''),
+    },
+  }
 }
 
 /** Merge without leaking keys: a blank submitted key keeps the stored one. */
@@ -135,5 +177,20 @@ export function mergeConfig(previous: HarnessConfig | null, input: unknown): Har
       slot.backup.apiKey = prior[id]!.backup!.apiKey
     }
   }
+  // Blank submitted secrets keep the stored one, exactly like slot keys.
+  // A payload that omits a section entirely leaves that section untouched.
+  const raw = (input ?? {}) as Record<string, unknown>
+  if (raw.web === undefined && previous?.web) {
+    next.web = { ...previous.web }
+  } else if (next.web && !next.web.apiKey && previous?.web?.apiKey) {
+    next.web.apiKey = previous.web.apiKey
+  }
+  if (raw.github === undefined && previous?.github) {
+    next.github = { ...previous.github }
+  } else if (next.github && !next.github.token && previous?.github?.token) {
+    next.github.token = previous.github.token
+  }
+  if (!next.web) next.web = { ...DEFAULT_WEB }
+  if (!next.github) next.github = { ...DEFAULT_GITHUB }
   return next
 }

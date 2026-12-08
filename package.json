@@ -8,10 +8,15 @@
     "dev": "bun app/server.ts",
     "task": "bun app/cli.ts",
     "test": "bun test packages/harness-core/src",
-    "check": "bun build app/server.ts app/cli.ts --target=node --outdir /tmp/anneal-build"
+    "check": "bun build app/server.ts app/cli.ts --target=node --outdir /tmp/anneal-build",
+    "build:node": "bun build app/server.ts app/cli.ts --target=node --outdir=dist",
+    "start:node": "node dist/server.js"
   },
   "engines": {
     "bun": ">=1.1"
   },
-  "description": "Local-first, BYOK multi-agent coding harness. Five model slots, one loop: map, build, audit, verify."
+  "description": "Local-first, BYOK multi-agent coding harness. Five model slots, one loop: map, build, audit, verify.",
+  "dependencies": {
+    "mysql2": "^3.26.1"
+  }
 }

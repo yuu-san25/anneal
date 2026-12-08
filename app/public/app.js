@@ -10,6 +10,7 @@ const state = {
   runs: [],
   run: null,        // { summary, events }
   cwd: '',
+  mode: 'local',
   poll: null,
 };
 
@@ -82,6 +83,7 @@ function renderSidebar() {
 
   const chosen = state.cwd && state.runs.some((run) => run.cwd === state.cwd);
   $('#crumbProject').textContent = chosen ? baseName(state.cwd) : 'No project';
+  $('#crumbProject').dataset.mode = state.mode;
   $('#crumbPath').textContent = chosen ? state.cwd : 'pick a folder in the composer';
   $('#projectPillLabel').textContent = state.cwd ? baseName(state.cwd) : 'Choose project';
   $('#modePillLabel').textContent = state.config.settings.allowCommands ? 'Commands on' : 'Commands off';
@@ -328,7 +330,7 @@ async function submitTask(event) {
     const data = await api('/api/runs', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ prompt, cwd: state.cwd }),
+      body: JSON.stringify({ prompt, cwd: state.cwd, mode: state.mode }),
     });
     await loadRun(data.id);
     startPolling(data.id);
@@ -387,12 +389,52 @@ async function cancelRun() {
 
 async function loadWorkspace(path) {
   const data = await api(`/api/workspace${path ? `?path=${encodeURIComponent(path)}` : ''}`);
+  const cloud = data.cloudProjects || [];
   $('#dirList').innerHTML =
     `<div class="path">${esc(data.current)}</div>` +
     (data.parent ? `<button type="button" data-dir="${esc(data.parent)}">↑ Parent folder</button>` : '') +
-    data.entries.map((entry) => `<button type="button" data-dir="${esc(entry.path)}">${esc(entry.name)}/</button>`).join('');
+    data.entries.map((entry) => `<button type="button" data-dir="${esc(entry.path)}">${esc(entry.name)}/</button>`).join('') +
+    (cloud.length ? `<div class="dir-group">Cloud projects · ${esc(data.cloudRoot || '')}</div>` +
+      cloud.map((project) => `
+        <button type="button" class="cloud-row" data-dir="${esc(project.path)}" data-mode="cloud" title="${esc(project.remote || project.path)}">
+          <span>${esc(project.name)}</span><span class="cloud-tag">cloud</span>
+        </button>`).join('') : '') +
+    `<div class="dir-add">
+      <input id="repoInput" placeholder="owner/repo, or a new repo name" spellcheck="false" autocomplete="off" />
+      <button type="button" data-repo-act="open">Open</button>
+      <button type="button" data-repo-act="create">New</button>
+    </div>`;
   $('#dirList').classList.add('open');
   renderSidebar();
+}
+
+/** Clone an existing repo, or create a private one, then select it. */
+async function addCloudProject(kind) {
+  const input = $('#repoInput');
+  const value = input?.value.trim();
+  if (!value) { toast('Type owner/repo, or a new repository name.'); return; }
+  const buttons = $$('#dirList [data-repo-act]');
+  buttons.forEach((button) => { button.disabled = true; });
+  toast(kind === 'create' ? 'Creating the repository…' : 'Cloning…');
+  try {
+    const body = kind === 'create'
+      ? { kind: 'cloud', create: true, name: value, private: true }
+      : { kind: 'cloud', fullName: value };
+    const data = await api('/api/projects', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    state.cwd = data.path;
+    state.mode = 'cloud';
+    toast(data.cloned ? `Cloned ${data.repo || value}.` : `Updated ${data.repo || value}.`);
+    await loadWorkspace(data.path);
+    $('#dirList').classList.remove('open');
+    renderSidebar();
+    renderRun();
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    buttons.forEach((button) => { button.disabled = false; });
+  }
 }
 
 // ── Downloads ────────────────────────────────────────────────────────────────
@@ -481,9 +523,12 @@ $('#projectPill').addEventListener('click', async () => {
   await loadWorkspace(state.cwd || undefined);
 });
 $('#dirList').addEventListener('click', async (event) => {
+  const repoAction = event.target.closest('[data-repo-act]');
+  if (repoAction) { await addCloudProject(repoAction.dataset.repoAct); return; }
   const button = event.target.closest('[data-dir]');
   if (!button) return;
   state.cwd = button.dataset.dir;
+  state.mode = button.dataset.mode || 'local';
   await loadWorkspace(button.dataset.dir);
   $('#dirList').classList.remove('open');
   renderSidebar();

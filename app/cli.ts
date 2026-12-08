@@ -7,12 +7,11 @@
  * Reads the same config.json the web UI writes, so slots configured in the
  * browser work here unchanged.
  */
-import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { normalizeConfig } from '../packages/harness-core/src/config.ts'
 import { runHarness } from '../packages/harness-core/src/loop.ts'
-import { createJsonStore } from './storage/json-storage.ts'
+import { createStores } from './storage/index.ts'
 
 const args = process.argv.slice(2)
 const cwdFlag = args.indexOf('--cwd')
@@ -27,13 +26,8 @@ if (!task) {
   process.exit(1)
 }
 
-const legacyData = resolve('.harness')
-const dataDir = resolve(
-  process.env.HARNESS_DATA_DIR ??
-  (existsSync(legacyData) && !existsSync(resolve('.anneal')) ? '.harness' : '.anneal'),
-)
-const store = createJsonStore(resolve(dataDir, 'config.json'))
-const config = normalizeConfig(await store.read())
+const stores = await createStores()
+const config = normalizeConfig(await stores.config.read())
 
 const controller = new AbortController()
 process.on('SIGINT', () => {

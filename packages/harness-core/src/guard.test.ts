@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { enforcePayloadGuard, truncateLog } from './guard'
-import { normalizeConfig, mergeConfig, toPublic, resolveSlot } from './config'
+import { normalizeConfig, mergeConfig, toPublic, resolveSlot, webAccess } from './config'
 
 const ep = (model: string, apiKey = 'k') => ({ baseUrl: 'https://x.test/v1', model, apiKey, temperature: 0.1, reasoningEffort: 'low' as const })
 
@@ -44,4 +44,45 @@ test('payload guard condenses until it fits', () => {
   const { bytes, condensed } = enforcePayloadGuard(messages, 5_000)
   expect(condensed).toBeGreaterThan(0)
   expect(bytes).toBeLessThan(50_000)
+})
+
+test('github token and web key never leave the server', () => {
+  const config = normalizeConfig({
+    slots: { 'architect-builder': { endpoint: ep('a') } },
+    github: { token: 'ghp_supersecret999' },
+    web: { enabled: true, apiKey: 'obs_supersecretkey' },
+  })
+  const pub = JSON.stringify(toPublic(config))
+  expect(pub).not.toContain('supersecret999')
+  expect(pub).not.toContain('supersecretkey')
+  expect(toPublic(config).github.connected).toBe(true)
+  expect(toPublic(config).web.enabled).toBe(true)
+})
+
+test('blank github token or web key on save keeps the stored secret', () => {
+  const prev = normalizeConfig({
+    slots: { 'architect-builder': { endpoint: ep('a') } },
+    github: { token: 'ghp_keep' },
+    web: { enabled: true, baseUrl: 'https://web.test', apiKey: 'obs_keep' },
+  })
+  const merged = mergeConfig(prev, { slots: { 'architect-builder': { endpoint: { ...ep('a'), apiKey: '' } } } })
+  expect(merged.github?.token).toBe('ghp_keep')
+  expect(merged.web?.apiKey).toBe('obs_keep')
+  expect(merged.web?.enabled).toBe(true)
+})
+
+test('web is off by default and webAccess stays undefined', () => {
+  const config = normalizeConfig({ slots: { 'architect-builder': { endpoint: ep('a') } } })
+  expect(config.web?.enabled).toBe(false)
+  expect(webAccess(config)).toBeUndefined()
+  const on = normalizeConfig({ web: { enabled: true, baseUrl: 'https://w.test/', apiKey: 'k' } })
+  expect(webAccess(on)).toEqual({ baseUrl: 'https://w.test', apiKey: 'k' })
+})
+
+test('web tools are withheld without web access and gated in execution', async () => {
+  const { executeTool } = await import('./tools')
+  const ctx = { cwd: process.cwd(), allowCommands: false, changedFiles: new Set<string>() }
+  const result = await executeTool(ctx, 'web_fetch', JSON.stringify({ url: 'https://example.com' }))
+  expect(result.ok).toBe(false)
+  expect(result.output).toContain('Web access is off')
 })

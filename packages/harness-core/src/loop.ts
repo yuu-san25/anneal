@@ -13,7 +13,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { hasSlot, validateConfig } from './config'
+import { hasSlot, validateConfig, webAccess } from './config'
 import { HarnessError, callSlot } from './router'
 import {
   detectChecks,
@@ -22,6 +22,7 @@ import {
   toolSpecsFor,
   EDIT_TOOL_NAMES,
   READ_ONLY_TOOL_NAMES,
+  WEB_TOOL_NAMES,
 } from './tools'
 import * as prompts from './prompts'
 import type { CheckOutcome } from './tools'
@@ -57,12 +58,16 @@ export async function runHarness(options: HarnessRunOptions): Promise<HarnessRun
   const deadline = startedAt + config.settings.timeBudgetMinutes * 60_000
   const maxSteps = options.maxSteps ?? config.settings.maxSteps
   const changedFiles = new Set<string>()
+  const web = webAccess(config)
   const context = {
     cwd,
     allowCommands: config.settings.allowCommands,
     changedFiles,
     signal,
+    web,
   }
+  /** Web tools are appended only when the user connected web access. */
+  const withWeb = (names: readonly string[]) => (web ? [...names, ...WEB_TOOL_NAMES] : names)
   const stages: StageId[] = []
   const emit = (event: RunEvent) => onEvent(event)
   const log = (level: 'info' | 'warn' | 'error', message: string) =>
@@ -100,7 +105,7 @@ export async function runHarness(options: HarnessRunOptions): Promise<HarnessRun
       config, slot: 'file-picker', signal, deadline,
       system: prompts.mapSystemPrompt(),
       task: `# Project snapshot\n\n${overview}\n\n# Task\n\n${prompt}\n\nFind the relevant files and report them.`,
-      toolNames: READ_ONLY_TOOL_NAMES,
+      toolNames: withWeb(READ_ONLY_TOOL_NAMES),
       context, maxSteps: Math.min(4, maxSteps), onEvent,
     })
     repoMap = mapped.text.trim()
@@ -140,7 +145,7 @@ export async function runHarness(options: HarnessRunOptions): Promise<HarnessRun
       config, slot: builderSlot, signal, deadline,
       system: prompts.buildSystemPrompt(),
       task: prompts.buildTaskPrompt({ prompt, map: repoMap, plan, changedFiles: [] }),
-      toolNames: config.settings.allowCommands ? EDIT_TOOL_NAMES : EDIT_TOOL_NAMES.filter((n) => n !== 'run_terminal_command'),
+      toolNames: withWeb(config.settings.allowCommands ? EDIT_TOOL_NAMES : EDIT_TOOL_NAMES.filter((n) => n !== 'run_terminal_command')),
       context, maxSteps, onEvent,
     })
     stage('build', 'done')
@@ -189,7 +194,7 @@ export async function runHarness(options: HarnessRunOptions): Promise<HarnessRun
             config, slot: fixerSlot, signal, deadline,
             system: prompts.fixSystemPrompt(),
             task: prompts.fixTaskPrompt({ prompt, failures: [], gaps, attempt: round, maxAttempts: MAX_AUDIT_FIX_ROUNDS }),
-            toolNames: config.settings.allowCommands ? EDIT_TOOL_NAMES : EDIT_TOOL_NAMES.filter((n) => n !== 'run_terminal_command'),
+            toolNames: withWeb(config.settings.allowCommands ? EDIT_TOOL_NAMES : EDIT_TOOL_NAMES.filter((n) => n !== 'run_terminal_command')),
             context, maxSteps: Math.min(12, maxSteps), onEvent,
           })
           if (patched.finalText) emit({ type: 'assistant', slot: fixerSlot, text: patched.finalText.slice(0, 2_000), at: now() })
@@ -249,7 +254,7 @@ export async function runHarness(options: HarnessRunOptions): Promise<HarnessRun
           task: prompts.fixTaskPrompt({
             prompt, failures: failing, attempt: round, maxAttempts: config.settings.maxRetries,
           }),
-          toolNames: config.settings.allowCommands ? EDIT_TOOL_NAMES : EDIT_TOOL_NAMES.filter((n) => n !== 'run_terminal_command'),
+          toolNames: withWeb(config.settings.allowCommands ? EDIT_TOOL_NAMES : EDIT_TOOL_NAMES.filter((n) => n !== 'run_terminal_command')),
           context, maxSteps: Math.min(14, maxSteps), onEvent,
         })
         if (patched.finalText) emit({ type: 'assistant', slot: fixerSlot, text: patched.finalText.slice(0, 2_000), at: now() })
